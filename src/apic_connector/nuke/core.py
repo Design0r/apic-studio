@@ -63,6 +63,23 @@ def import_file(conn, msg):
         conn.send(Message("error"))
 
 
+@router.register("script.execute")
+def execute_script(conn, msg):
+    if msg.data is None:
+        conn.send(Message("error", "No script path provided for execution."))
+        return
+    path = msg.data.get("path", "")
+    if not path:
+        conn.send(Message("error", "Script path is empty."))
+        return
+
+    ok, err = core.execute_script(path)
+    if ok:
+        conn.send(Message("success"))
+    else:
+        conn.send(Message("error", err))
+
+
 @router.register("file.export")
 def save_file_as(conn, msg):
     if msg.data is None:

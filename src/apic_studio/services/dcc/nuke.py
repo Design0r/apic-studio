@@ -30,6 +30,15 @@ class NukeBridge(BaseBridge):
 
         return res
 
+    def script_execute(self, path: Path) -> Message:
+        res = self.call("core.script.execute", {"path": str(path)})
+        if self.is_err(res):
+            Logger.error(f"failed to execute script: {path.name}: {res.data}")
+        else:
+            Logger.info(f"executed script in nuke: {path.name}")
+
+        return res
+
     def file_import(self, path: Path) -> Message:
         res = self.call("core.file.import", {"path": str(path)})
         if self.is_err(res):

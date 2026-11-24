@@ -79,6 +79,25 @@ def import_file(file_path):
     return True
 
 
+def execute_script(file_path):
+    if not os.path.isfile(file_path):
+        Logger.error("execute script failed, file does not exist: %s" % file_path)
+        return False, "file does not exist: %s" % file_path
+
+    namespace = {"__name__": "__main__", "__file__": file_path}
+
+    try:
+        with open(file_path, "rb") as f:
+            code = compile(f.read(), file_path, "exec")
+        exec(code, namespace)
+    except (Exception, SystemExit) as e:
+        Logger.exception("execute script failed: %s: %s" % (file_path, e))
+        return False, "%s: %s" % (type(e).__name__, e)
+
+    Logger.info("execute script succeeded: %s" % file_path)
+    return True, None
+
+
 def _project_directory():
     project_dir = nuke.root()["project_directory"].evaluate()
     return project_dir or os.getcwd()

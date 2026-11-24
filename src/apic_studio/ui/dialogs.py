@@ -11,11 +11,13 @@ from PySide6.QtGui import (
     QFont,
     QIcon,
     QKeyEvent,
+    QKeySequence,
     QMouseEvent,
     QPainter,
     QPaintEvent,
     QPen,
     QPolygon,
+    QShortcut,
     QShowEvent,
     QWheelEvent,
 )
@@ -50,6 +52,7 @@ from apic_studio.services import Backup, BackupManager
 from shared.logger import Logger
 
 from .buttons import IconButton
+from .code_editor import CodeEditor
 from .flow_layout import FlowLayout
 
 ACCENT = "rgb(235, 177, 52)"
@@ -57,7 +60,7 @@ ACCENT = "rgb(235, 177, 52)"
 DIALOG_STYLE = f"""
 QWidget {{background-color: #333; color: #fff}}
 
-QLineEdit, QTextEdit, QSpinBox, QTreeWidget, QScrollArea {{
+QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QTreeWidget, QScrollArea {{
     background-color: #2a2a2a;
     border: 1px solid #222;
     border-radius: 3px;
@@ -1572,6 +1575,248 @@ class ExportNukeDialog(BaseDialog):
         super().accept()
 
         data = self.Data(self.name_edit.text().strip())
+
+        self.finished.emit(data)
+
+
+class EditPythonScriptDialog(BaseDialog):
+    saved = Signal(Path)
+
+    def __init__(self, file: Path, code: str, parent: QWidget | None = None):
+        super().__init__(f"Edit Script - {file.name}", parent)
+
+        self.file = file
+
+        self.init_widgets()
+        self.init_layouts()
+        self.init_signals()
+
+        self.code_edit.setPlainText(code)
+        self.code_edit.document().setModified(False)
+        self.code_edit.setFocus()
+        self.resize(900, 650)
+
+    def init_widgets(self):
+        self.path_label = QLabel(str(self.file))
+        self.path_label.setObjectName("hint")
+        self.path_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+
+        self.code_edit = CodeEditor()
+
+        buttons = (
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.button_box = QDialogButtonBox(buttons)
+
+        self.save_shortcut = QShortcut(QKeySequence.StandardKey.Save, self)
+
+    def init_layouts(self):
+        self.main_layout = QVBoxLayout(self)
+        self.main_layout.addWidget(self.path_label)
+        self.main_layout.addWidget(self.code_edit)
+        self.main_layout.addWidget(self.hint)
+        self.main_layout.addWidget(self.button_box)
+
+    def init_signals(self):
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+        self.save_shortcut.activated.connect(self.accept)
+
+    def accept(self) -> None:
+        newline = "\r\n" if self._uses_crlf() else "\n"
+        try:
+            self.file.write_text(
+                self.code_edit.toPlainText(), encoding="utf-8", newline=newline
+            )
+        except OSError as e:
+            Logger.error(f"failed to save script {self.file.name}: {e}")
+            self.hint.setText(f"Couldn't save the script: {e}")
+            self.hint.setVisible(True)
+            return
+
+        Logger.info(f"saved script {self.file.name}")
+        self.code_edit.document().setModified(False)
+        self.saved.emit(self.file)
+        super().accept()
+
+    def reject(self) -> None:
+        if self.code_edit.document().isModified():
+            answer = QMessageBox.question(
+                self,
+                "Discard Changes",
+                f"Discard the unsaved changes to “{self.file.name}”?",
+                QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Discard:
+                return
+
+        super().reject()
+
+    def _uses_crlf(self) -> bool:
+        try:
+            with open(self.file, "rb") as f:
+                return b"\r\n" in f.read()
+        except OSError:
+            return False
+
+
+def read_script(file: Path) -> str | None:
+    try:
+        with open(file, encoding="utf-8", newline=None) as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        Logger.error(f"failed to read script {file.name}: {e}")
+        return None
+
+
+class AddPythonScriptDialog(BaseDialog):
+    class Source(StrEnum):
+        FILE = "File"
+        TEXT = "Text"
+
+    @dataclass(slots=True)
+    class Data:
+        name: str
+        source_file: Path | None
+        code: str | None
+
+    finished = Signal(Data)
+
+    def __init__(self, pool: Path, parent: QWidget | None = None):
+        super().__init__("Add Python Script", parent)
+
+        self.pool = pool
+        self._suggested_name = ""
+
+        self.init_widgets()
+        self.init_layouts()
+        self.init_signals()
+
+        self.on_source_changed()
+
+    def init_widgets(self):
+        self.name_edit = QLineEdit("")
+        self.name_edit.setPlaceholderText("Script name")
+        self.name_edit.setFixedHeight(30)
+
+        self.source_combo = QComboBox()
+        self.source_combo.addItems([self.Source.FILE, self.Source.TEXT])
+
+        self.file_edit = QLineEdit("")
+        self.file_edit.setPlaceholderText("Path to a .py file")
+        self.file_edit.setFixedHeight(30)
+        self.browse_btn = QPushButton("Browse…")
+        self.browse_btn.setAutoDefault(False)
+
+        self.code_edit = CodeEditor()
+        self.code_edit.setPlaceholderText("Paste the Python code here")
+
+        buttons = (
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.button_box = QDialogButtonBox(buttons)
+        self.ok_btn = self.button_box.button(QDialogButtonBox.StandardButton.Ok)
+
+    def init_layouts(self):
+        self.main_layout = QVBoxLayout(self)
+        self.form_layout = QFormLayout()
+
+        self.file_row = QWidget()
+        file_layout = QHBoxLayout(self.file_row)
+        file_layout.setContentsMargins(0, 0, 0, 0)
+        file_layout.addWidget(self.file_edit)
+        file_layout.addWidget(self.browse_btn)
+
+        self.form_layout.addRow("Name", self.name_edit)
+        self.form_layout.addRow("Source", self.source_combo)
+        self.form_layout.addRow("File", self.file_row)
+
+        self.main_layout.addLayout(self.form_layout)
+        self.main_layout.addWidget(self.code_edit)
+        self.main_layout.addWidget(self.hint)
+        self.main_layout.addWidget(self.button_box)
+
+    def init_signals(self):
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+        self.name_edit.textChanged.connect(self.validate)
+        self.file_edit.textChanged.connect(self.on_file_changed)
+        self.code_edit.textChanged.connect(self.validate)
+        self.source_combo.currentTextChanged.connect(self.on_source_changed)
+        self.browse_btn.clicked.connect(self.browse_file)
+
+    @property
+    def source(self) -> AddPythonScriptDialog.Source:
+        return self.Source(self.source_combo.currentText())
+
+    def on_source_changed(self):
+        is_file = self.source == self.Source.FILE
+        self.form_layout.setRowVisible(self.file_row, is_file)
+        self.code_edit.setVisible(not is_file)
+        if is_file:
+            self.file_edit.setFocus()
+        else:
+            self.code_edit.setFocus()
+        self.adjustSize()
+        self.validate()
+
+    def browse_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select Python Script", "", "Python scripts (*.py)"
+        )
+        if path:
+            self.file_edit.setText(path)
+
+    def on_file_changed(self, text: str):
+        current = self.name_edit.text().strip()
+        if not current or current == self._suggested_name:
+            self._suggested_name = Path(text.strip()).stem if text.strip() else ""
+            self.name_edit.setText(self._suggested_name)
+        self.validate()
+
+    def _source_file(self) -> Path:
+        return Path(self.file_edit.text().strip().strip('"'))
+
+    def _problem(self) -> str:
+        name = self.name_edit.text().strip()
+        problem = name_problem(name, "script")
+        if problem:
+            return problem
+
+        if (self.pool / name).exists():
+            return f"An asset named “{name}” already exists in this pool."
+
+        if self.source == self.Source.FILE:
+            if not self.file_edit.text().strip():
+                return "Pick a .py file."
+            file = self._source_file()
+            if file.suffix.lower() != ".py":
+                return "The file has to be a .py script."
+            if not file.is_file():
+                return "The file doesn't exist."
+        elif not self.code_edit.toPlainText().strip():
+            return "Paste the code to add."
+
+        return ""
+
+    def validate(self):
+        self.set_problem(self.ok_btn, self._problem())
+
+    def accept(self) -> None:
+        if not self.ok_btn.isEnabled():
+            return
+
+        super().accept()
+
+        name = self.name_edit.text().strip()
+        if self.source == self.Source.FILE:
+            data = self.Data(name, self._source_file(), None)
+        else:
+            data = self.Data(name, None, self.code_edit.toPlainText())
 
         self.finished.emit(data)
 

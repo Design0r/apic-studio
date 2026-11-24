@@ -1,3 +1,4 @@
+import shutil
 from enum import Enum
 from pathlib import Path
 from typing import override
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 from apic_studio import __version__
 from apic_studio.services import AssetConverter, DCCBridge, PoolManager
 from apic_studio.ui.dialogs import (
+    AddPythonScriptDialog,
     BackupDialog,
     CreatePoolDialog,
     DeletePoolDialog,
@@ -1066,6 +1068,10 @@ class NukeToolbar(AssetToolbar):
         self.export_btn.set_icon(":icons/tabler-icon-file-export.png")
         self.export_btn.set_tooltip("Export Nuke script")
 
+        self.add_script_btn = IconButton((30, 30))
+        self.add_script_btn.set_icon(":icons/tabler-icon-script.png")
+        self.add_script_btn.set_tooltip("Add Python script")
+
         self.refresh_btn = IconButton((30, 30))
         self.refresh_btn.set_icon(":icons/tabler-icon-reload.png")
         self.refresh_btn.set_tooltip("Refresh pool")
@@ -1079,6 +1085,7 @@ class NukeToolbar(AssetToolbar):
         self.add_widgets(
             [
                 self.export_btn,
+                self.add_script_btn,
                 VLine(),
                 self.refresh_btn,
                 VLine(),
@@ -1092,6 +1099,7 @@ class NukeToolbar(AssetToolbar):
     def init_signals(self):
         super().init_signals()
         self.export_btn.clicked.connect(self.export_dialog)
+        self.add_script_btn.clicked.connect(self.add_script_dialog)
         self.refresh_btn.clicked.connect(
             lambda: self.force_refresh.emit(self.current_pool)
         )
@@ -1119,3 +1127,30 @@ class NukeToolbar(AssetToolbar):
         self.dcc.nuke.file_export(file_path)
 
         self.force_refresh.emit(self.current_pool)
+
+    def add_script_dialog(self):
+        pool = self.current_pool
+        if pool == Path() or not pool.is_dir():
+            Logger.error("No current pool selected to add the script to.")
+            return
+
+        dialog = AddPythonScriptDialog(pool, self.window())
+        dialog.finished.connect(lambda data: self.on_add_script_finished(pool, data))
+        dialog.exec()
+
+    def on_add_script_finished(self, pool: Path, data: AddPythonScriptDialog.Data):
+        file_dir = pool / data.name
+        file_path = file_dir / f"{data.name}.py"
+
+        try:
+            file_dir.mkdir(parents=True, exist_ok=False)
+            if data.source_file is not None:
+                shutil.copyfile(data.source_file, file_path)
+            else:
+                file_path.write_text(data.code or "", encoding="utf-8")
+        except OSError as e:
+            Logger.error(f"failed to add python script {data.name}: {e}")
+            return
+
+        Logger.info(f"added python script {file_path.name} to {pool.name}")
+        self.force_refresh.emit(pool)

@@ -29,7 +29,9 @@ from apic_studio.ui.asset_view import (
 from apic_studio.ui.dialogs import (
     CreateBackupDialog,
     DeleteAssetDialog,
+    EditPythonScriptDialog,
     RenameAssetDialog,
+    read_script,
 )
 from shared.logger import Logger
 
@@ -396,6 +398,7 @@ class Viewport(QWidget):
             return
 
         file = row.file
+        is_script = self.curr_view == "nuke" and file.suffix.lower() == ".py"
 
         open_act = QAction("Open")
         if self.curr_view == "nuke":
@@ -448,9 +451,19 @@ class Viewport(QWidget):
 
         menu = QMenu()
 
-        if self.curr_view not in ("hdris", "utilities"):
+        if is_script:
+            execute_act = QAction("Execute in Nuke")
+            execute_act.triggered.connect(lambda: self.dcc.nuke.script_execute(file))
+            menu.addAction(execute_act)
+            edit_script_act = QAction("Edit Script")
+            edit_script_act.triggered.connect(
+                lambda: self.on_edit_script(file, row.asset)
+            )
+            menu.addAction(edit_script_act)
+        elif self.curr_view not in ("hdris", "utilities"):
             menu.addAction(open_act)
-        if self.curr_view == "nuke":
+
+        if self.curr_view == "nuke" and not is_script:
             open_inplace_act = QAction("Open in place")
             open_inplace_act.triggered.connect(
                 lambda: self.dcc.nuke.file_open_in_place(file)
@@ -460,7 +473,7 @@ class Viewport(QWidget):
         if self.curr_view in ("models", "apic_models", "lightsets"):
             menu.addAction(reference_act)
 
-        if self.curr_view != "textures":
+        if self.curr_view != "textures" and not is_script:
             menu.addAction(import_act)
 
         if self.curr_view in ("hdris", "textures"):
@@ -479,7 +492,8 @@ class Viewport(QWidget):
             menu.addAction(screenshot_act)
             menu.addAction(delete_preview_act)
             menu.addAction(backup_act)
-            menu.addAction(repath_act)
+            if not is_script:
+                menu.addAction(repath_act)
 
         if self.curr_view == "materials":
             menu.addAction(render_act)
@@ -493,6 +507,15 @@ class Viewport(QWidget):
         menu.addAction(delete_act)
 
         menu.exec_(self.view.viewport().mapToGlobal(point))
+
+    def on_edit_script(self, file: Path, asset: Path):
+        code = read_script(file)
+        if code is None:
+            return
+
+        dialog = EditPythonScriptDialog(file, code, self.window())
+        dialog.saved.connect(lambda: self.loader.load_asset(asset, refresh=True))
+        dialog.exec()
 
     def on_render(self, file: Path):
         self.dcc.c4d.materials_preview_create(

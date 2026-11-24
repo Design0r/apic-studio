@@ -33,6 +33,8 @@ class AssetLoaderWorker(QObject):
     asset_loaded = Signal(object)
     pool_scanned = Signal(object, object)  # (pool: Path, assets: list[Path])
     _default_icon_cache: QImage | None = None
+    _script_icon_cache: QImage | None = None
+    SCRIPT_ICON = ":icons/tabler-icon-script.png"
 
     def __init__(self, app_settings: SettingsManager, parent: QObject | None = None):
         super().__init__(parent)
@@ -212,6 +214,11 @@ class AssetLoaderWorker(QObject):
             )
         return AssetLoaderWorker._default_icon_cache
 
+    def _get_script_icon(self) -> QImage:
+        if AssetLoaderWorker._script_icon_cache is None:
+            AssetLoaderWorker._script_icon_cache = self._create_icon(self.SCRIPT_ICON)
+        return AssetLoaderWorker._script_icon_cache
+
     def load_asset(self, path: Path) -> Asset | None:
         while True:
             with self._lock:
@@ -271,6 +278,9 @@ class AssetLoaderWorker(QObject):
             # the generators fall back to the default icon on failure, so ask
             # again: a thumbnail that was just built is the one to show
             is_default_icon = thumb == self._default_icon
+
+        if is_default_icon and model.suffix.lower() == ".py":
+            return Asset(model, self._get_script_icon(), Path(self.SCRIPT_ICON))
 
         icon = self._get_default_icon() if is_default_icon else self._create_icon(thumb)
 
