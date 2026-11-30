@@ -68,6 +68,10 @@ QWidget{
     background-color: rgb(50,50,50);
 }
 
+QComboBox{
+    combobox-popup: 0;
+}
+
 """
 
 STATUSBAR_STYLE = """
@@ -428,6 +432,7 @@ class AssetToolbar(LabledToolbar):
         super().init_widgets()
         self.dropdown = QComboBox()
         self.dropdown.setLayoutDirection(Qt.LayoutDirection.LayoutDirectionAuto)
+        self.dropdown.setMaxVisibleItems(15)
         self._pools: dict[str, Path] = {}
 
         size = (30, 30)

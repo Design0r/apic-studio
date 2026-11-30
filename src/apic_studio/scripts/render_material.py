@@ -36,7 +36,7 @@ def parse_args() -> Namespace:
     return p.parse_args(sys.argv[1:])
 
 
-def bake_linear_to_srgb(bmp: c4d.bitmaps.BaseBitmap):
+def bake_linear_to_srgb(bmp):
     w, h = bmp.GetSize()
 
     mode = getattr(
@@ -62,7 +62,7 @@ def bake_linear_to_srgb(bmp: c4d.bitmaps.BaseBitmap):
             bmp.SetPixel(x, y, r, g, b)
 
 
-def render_document_to_file(doc: c4d.BaseDocument):
+def render_document_to_file(doc):
     rd = doc.GetActiveRenderData()
     bc = rd.GetDataInstance()
 
@@ -92,7 +92,7 @@ def render_document_to_file(doc: c4d.BaseDocument):
     print(f"Saved render to {out_path}")
 
 
-def set_render_camera(doc: c4d.BaseDocument, name: str):
+def set_render_camera(doc, name: str):
     cam = doc.SearchObject(name)
     if not cam:
         raise ValueError(f"Failed to set render camera. {name} not found.")
@@ -109,7 +109,7 @@ def set_render_camera(doc: c4d.BaseDocument, name: str):
     c4d.EventAdd()
 
 
-def set_render_settings(doc: c4d.BaseDocument, path: str, res: tuple[float, float]):
+def set_render_settings(doc, path: str, res: tuple[float, float]):
     rd = doc.GetActiveRenderData()
     data = rd.GetDataInstance()
     data[c4d.RDATA_PATH] = path
@@ -122,7 +122,7 @@ def set_render_settings(doc: c4d.BaseDocument, path: str, res: tuple[float, floa
     c4d.EventAdd()
 
 
-def apply_material(obj: c4d.BaseObject, mtl: c4d.BaseMaterial | None):
+def apply_material(obj, mtl):
     if not mtl:
         return
     ttag = c4d.TextureTag()
