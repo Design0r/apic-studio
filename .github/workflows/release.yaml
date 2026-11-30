@@ -7,19 +7,9 @@ on:
 
 jobs:
   macos:
-    strategy:
-      matrix:
-        os-version: ["13", "14"]
-        include:
-          - os-version: "13"
-            arch: x86_64
-          - os-version: "14"
-            arch: aarch64
-
-    runs-on: macos-${{ matrix.os-version }}
+    runs-on: macos-26
 
     env:
-      # Even though we run on 13, target compatibility
       MACOSX_DEPLOYMENT_TARGET: "11.0"
 
     steps:
@@ -44,13 +34,13 @@ jobs:
         run: |
           uv run build.py --ci
           # Correct tar syntax: tar czf <archive> -C <dir> <path>
-          tar czf dist/apic_studio_macos_${{ matrix.arch }}.tar.gz -C dist "Apic Studio.app" apic_connector_plugin
+          tar czf dist/apic_studio_macos_aarch64.tar.gz -C dist "Apic Studio.app" apic_connector_plugin
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: apic_studio_macos_${{ matrix.arch }}
-          path: dist/apic_studio_macos_${{ matrix.arch }}.tar.gz
+          name: apic_studio_macos_aarch64
+          path: dist/apic_studio_macos_aarch64.tar.gz
 
   windows:
     runs-on: windows-latest
@@ -117,6 +107,5 @@ jobs:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           files: |
-            apic_studio_macos_x86_64/*
             apic_studio_macos_aarch64/*
             apic_studio_windows_x86_64/*
