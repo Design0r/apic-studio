@@ -1,3 +1,4 @@
+import argparse
 import shutil
 import sys
 from pathlib import Path
@@ -6,11 +7,12 @@ import PyInstaller.__main__
 
 
 class Builder:
-    def __init__(self, build_dir: Path):
+    def __init__(self, build_dir: Path, skip_ext_copies: bool = False):
         self._ressources: list[Path] = []
         self._copies: list[tuple[Path, Path]] = []
         self._namespace = ""
         self.build_dir = build_dir
+        self.skip_ext_copies = skip_ext_copies
 
     def set_namespace(self, namespace: str):
         self._namespace = namespace
@@ -28,6 +30,9 @@ class Builder:
         self._copies.append((self._to_path(src), self._to_path(dst)))
 
     def add_ext_copy(self, src: Path | str, dst: Path | str):
+        if self.skip_ext_copies:
+            print(f"skipped external copy: {src} to: {dst}")
+            return
         self.add_copy(src, dst)
 
     def _to_path(self, path: str | Path) -> Path:
@@ -73,7 +78,18 @@ class Builder:
         print("build complete!")
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Build Apic Studio")
+    parser.add_argument(
+        "--ci",
+        action="store_true",
+        help="CI build: skip copying build outputs to the local pipeline drives",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
     CWD = Path(__file__).parent
     icon = (
         str(CWD / "src/apic_studio/resources/icons/apic_logo.ico")
@@ -99,14 +115,14 @@ def main():
         ]
     )
 
-    b = Builder(CWD / "dist")
+    b = Builder(CWD / "dist", skip_ext_copies=args.ci)
 
     b.set_namespace("apic_connector_plugin")
     b.add_ressource(CWD / "src" / "c4d_connector.py", rename="apic_connector.pyp")
     b.add_ressource(CWD / "src" / "shared")
     b.add_ressource(CWD / "src" / "apic_connector")
 
-    b.add_ext_copy(
+    b.add_copy(
         CWD / "src" / "apic_studio" / "scripts",
         CWD / "dist" / "scripts",
     )

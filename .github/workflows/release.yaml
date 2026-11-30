@@ -42,7 +42,7 @@ jobs:
 
       - name: Execute PyInstaller
         run: |
-          uv run build.py
+          uv run build.py --ci
           # Correct tar syntax: tar czf <archive> -C <dir> <path>
           tar czf dist/apic_studio_macos_${{ matrix.arch }}.tar.gz -C dist "Apic Studio.app" apic_connector_plugin
 
@@ -80,7 +80,7 @@ jobs:
       - name: Execute PyInstaller
         shell: pwsh
         run: |
-          uv run build.py
+          uv run build.py --ci
           # Package Windows build as a zip; include app dir and plugin
           # Adjust names if your build output differs
           if (Test-Path "dist\Apic Studio") {
